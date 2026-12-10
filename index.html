@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#172554">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Stock Peinture S.M.</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f3f5f9}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);max-width:680px;margin-inline:auto}
+header{background:#172554;color:white;padding:22px 18px;border-radius:0 0 18px 18px;margin:0 -16px 18px}
+h1{font-size:23px;margin:0 0 5px}header p{margin:0;color:#dbeafe;font-size:13px}
+h2{font-size:18px;margin:22px 0 10px}.card{background:white;border-radius:15px;padding:15px;margin:10px 0;box-shadow:0 2px 10px #1720330b}
+.product{display:flex;justify-content:space-between;align-items:center;gap:12px}.product strong{display:block;font-size:16px}.muted{color:#667085;font-size:13px}
+.stock{font-weight:700;text-align:right;font-size:17px}.stock small{display:block;font-weight:400;font-size:12px;color:#667085}
+.low{color:#b42318}.actions{display:flex;gap:8px;margin-top:12px}.btn{border:0;border-radius:11px;padding:12px 14px;font-size:15px;font-weight:650;flex:1;background:#e8eefc;color:#172554}.green{background:#dcfce7;color:#166534}.red{background:#fee2e2;color:#991b1b}.primary{background:#172554;color:white;width:100%;margin:8px 0}
+input{width:100%;padding:12px;border:1px solid #d0d5dd;border-radius:10px;font-size:16px;margin:6px 0}
+#reader{width:100%;overflow:hidden;border-radius:12px} .hidden{display:none}
+.event{padding:10px 0;border-bottom:1px solid #eaecf0;font-size:14px}.event:last-child{border:0}
+.notice{background:#fff7e6;color:#7a4b00;padding:12px;border-radius:12px;font-size:13px;line-height:1.4}
+footer{color:#667085;font-size:12px;text-align:center;padding:20px 0}
+
+#summaryTable{width:100%;border-collapse:collapse;font-size:13px}
+#summaryTable th,#summaryTable td{padding:9px 6px;text-align:left;border-bottom:1px solid #eaecf0}
+#summaryTable th{color:#667085;font-weight:650}
+#pinGate{position:fixed;inset:0;background:#f3f5f9;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px}
+#pinPanel{width:100%;max-width:380px;background:white;border-radius:18px;padding:22px;box-shadow:0 8px 30px #17203320}
+#pinPanel h2{margin:0 0 8px}
+#pinMessage{min-height:20px;color:#b42318;font-size:13px}
+@media print{
+ body{max-width:none;padding:0;background:white;color:#111}
+ header{background:white;color:#111;padding:0;margin:0 0 15px;border-radius:0}
+ header p{color:#333}
+ .notice,.actions,#startScan,#applyQr,#qrText,#reader,footer,.no-print,#pinGate{display:none!important}
+ .card{box-shadow:none;border:1px solid #ddd;break-inside:avoid}
+ h2{margin-top:18px}
+}
+</style>
+</head>
+<body>
+<header><h1>Stock Peinture S.M.</h1><p>Gestion locale des stocks — données conservées sur cet iPhone</p></header>
+<div class="notice">Prototype de départ : les stocks sont enregistrés dans le navigateur de cet appareil. N’efface pas les données de Safari si tu veux les conserver. Le verrouillage Face ID n’est pas encore intégré.</div>
+
+<div id="pinGate">
+ <div id="pinPanel">
+  <h2>Accès sécurisé</h2>
+  <p class="muted" id="pinIntro">Crée ton code personnel à 6 chiffres pour protéger l’application.</p>
+  <input id="pinInput" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="Code à 6 chiffres" autocomplete="off">
+  <button class="btn primary" id="pinSubmit">Valider</button>
+  <div id="pinMessage" aria-live="polite"></div>
+ </div>
+</div>
+<h2>Mes stocks</h2><main id="products"></main>
+
+<h2>Récapitulatif des consommations</h2>
+<div class="card">
+ <div style="overflow-x:auto">
+  <table id="summaryTable">
+   <thead><tr><th>Produit</th><th>Stock restant</th><th>Consommé</th></tr></thead>
+   <tbody id="summaryBody"></tbody>
+  </table>
+ </div>
+ <div class="actions no-print">
+  <button class="btn primary" id="printReport">Imprimer le bilan annuel</button>
+  <button class="btn red" id="resetConsumption">Réinitialiser la consommation</button>
+ </div>
+ <p class="muted">La remise à zéro concerne uniquement les compteurs de consommation. Le stock et l’historique sont conservés.</p>
+</div>
+<h2>Scanner un QR code</h2>
+<div class="card">
+  <button class="btn primary" id="startScan">Ouvrir la caméra et scanner</button>
+  <div id="reader" class="hidden"></div>
+  <p class="muted">Si la caméra n’est pas disponible, saisis le contenu du QR code ci-dessous.</p>
+  <input id="qrText" placeholder="STOCK-PEINTURE-SM|primaire|entree|20">
+  <button class="btn primary" id="applyQr">Valider le QR code</button>
+  <div id="scanStatus" class="muted" aria-live="polite"></div>
+</div>
+<h2>Historique</h2>
+<div class="card" id="history"><p class="muted">Aucun mouvement enregistré.</p></div>
+<footer>Version de démarrage • Fonctionne sur ce navigateur, sur cet appareil.</footer>
+<script>
+const items=[
+ {id:"primaire",name:"Primaire",litres:20},
+ {id:"1013",name:"1013",litres:20},
+ {id:"6013",name:"6013",litres:20},
+ {id:"diluant-n1",name:"Diluant N1",litres:20},
+ {id:"durcisseur-690",name:"Durcisseur 690",litres:5}
+];
+const KEY="stock-peinture-sm-v1";
+let state=JSON.parse(localStorage.getItem(KEY)||"null")||{counts:Object.fromEntries(items.map(x=>[x.id,0])),history:[],consumed:Object.fromEntries(items.map(x=>[x.id,0]))};
+state.counts=state.counts||Object.fromEntries(items.map(x=>[x.id,0]));
+state.history=state.history||[];
+state.consumed=state.consumed||Object.fromEntries(items.map(x=>[x.id,0]));
+items.forEach(p=>{if(typeof state.consumed[p.id]!=="number")state.consumed[p.id]=0;});
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
+function render(){
+ document.getElementById("products").innerHTML=items.map(p=>{
+  const n=state.counts[p.id]||0, low=n<=2;
+  return `<section class="card"><div class="product"><div><strong>${p.name}</strong><span class="muted">Bidon de ${p.litres} L</span></div><div class="stock ${low?'low':''}">${n*p.litres} L<small>${n} bidon(s) ${low?'• stock faible':''}</small></div></div><div class="actions"><button class="btn green" data-move="in" data-id="${p.id}">＋ Entrée</button><button class="btn red" data-move="out" data-id="${p.id}">− Sortie</button></div></section>`;
+ }).join("");
+ document.getElementById("history").innerHTML=state.history.length?state.history.slice().reverse().map(e=>`<div class="event"><strong>${e.product}</strong> — ${e.action==="in"?"Entrée":"Sortie"} de ${e.qty} L<br><span class="muted">${e.date} • Stock après mouvement : ${e.after} bidon(s), soit ${e.afterLitres} L</span></div>`).join(""):'<p class="muted">Aucun mouvement enregistré.</p>';
+ document.getElementById("summaryBody").innerHTML=items.map(p=>{const n=state.counts[p.id]||0, used=state.consumed[p.id]||0;return `<tr><td><strong>${p.name}</strong></td><td>${n*p.litres} L (${n} bidon(s))</td><td>${used} L</td></tr>`}).join("");
+}
+function move(id,action){
+ const p=items.find(x=>x.id===id); if(!p)return;
+ const current=state.counts[id]||0;
+ if(action==="out"&&current<1){status("Sortie impossible : aucun bidon en stock.");return}
+ state.counts[id]=current+(action==="in"?1:-1);
+ if(action==="out")state.consumed[id]=(state.consumed[id]||0)+p.litres;
+ state.history.push({product:p.name,action,qty:p.litres,date:new Date().toLocaleString("fr-FR"),after:state.counts[id],afterLitres:state.counts[id]*p.litres});
+ save();status(`${action==="in"?"Entrée":"Sortie"} enregistrée : ${p.name}.`);
+}
+function status(s){document.getElementById("scanStatus").textContent=s}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-move]");if(b)move(b.dataset.id,b.dataset.move)});
+function applyCode(raw){
+ const parts=raw.trim().split("|");
+ if(parts.length!==4||parts[0]!=="STOCK-PEINTURE-SM"){status("QR code non reconnu.");return}
+ const p=items.find(x=>x.id===parts[1]), action=parts[2], qty=Number(parts[3]);
+ if(!p||!["entree","sortie"].includes(action)||qty!==p.litres){status("QR code invalide ou incompatible avec le produit.");return}
+ move(p.id,action==="entree"?"in":"out");
+ document.getElementById("qrText").value="";
+}
+document.getElementById("applyQr").onclick=()=>applyCode(document.getElementById("qrText").value);
+document.getElementById("startScan").onclick=async()=>{
+ const box=document.getElementById("reader");box.classList.remove("hidden");
+ if(!("BarcodeDetector" in window)){status("Le scan caméra automatique n’est pas pris en charge par ce navigateur. Utilise la saisie du contenu du QR code.");return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+  const video=document.createElement("video");video.setAttribute("playsinline","");video.srcObject=stream;box.replaceChildren(video);await video.play();
+  const detector=new BarcodeDetector({formats:["qr_code"]});
+  const scan=async()=>{if(video.readyState>=2){const codes=await detector.detect(video);if(codes.length){stream.getTracks().forEach(t=>t.stop());box.classList.add("hidden");applyCode(codes[0].rawValue);return}}requestAnimationFrame(scan)};scan();
+ }catch(err){status("Caméra inaccessible. Vérifie l’autorisation Safari et réessaie.");}
+};
+
+// Bilan annuel : impression de l’état actuel et de la consommation cumulée.
+document.getElementById("printReport").onclick=()=>{
+ const year=new Date().getFullYear();
+ const rows=items.map(p=>`<tr><td>${p.name}</td><td>${(state.counts[p.id]||0)*p.litres} L (${state.counts[p.id]||0} bidon(s))</td><td>${state.consumed[p.id]||0} L</td></tr>`).join("");
+ const total=items.reduce((sum,p)=>sum+(state.consumed[p.id]||0),0);
+ const w=window.open("","_blank");
+ if(!w){alert("Autorise les fenêtres surgissantes pour imprimer le bilan.");return;}
+ w.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Bilan Stock Peinture S.M. ${year}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#172033}h1{color:#172554}table{width:100%;border-collapse:collapse;margin-top:20px}th,td{border:1px solid #ccc;padding:10px;text-align:left}th{background:#eef2ff}.total{margin-top:20px;font-weight:bold}@media print{button{display:none}}</style></head><body><h1>Stock Peinture S.M.</h1><h2>Bilan annuel ${year}</h2><p>Édité le ${new Date().toLocaleString("fr-FR")}</p><table><thead><tr><th>Produit</th><th>Stock restant</th><th>Consommation cumulée</th></tr></thead><tbody>${rows}</tbody></table><p class="total">Consommation totale : ${total} L</p><script>window.onload=()=>window.print();<\/script></body></html>`);
+ w.document.close();
+};
+document.getElementById("resetConsumption").onclick=()=>{
+ if(!confirm("Confirmer la remise à zéro des consommations ? Les stocks et l’historique resteront inchangés."))return;
+ items.forEach(p=>state.consumed[p.id]=0);
+ save();status("Compteurs de consommation remis à zéro.");
+};
+
+// Code personnel à six chiffres, configuré lors de la première ouverture.
+const PIN_KEY="stock-peinture-sm-pin-v1";
+async function hashPin(pin){
+ const data=new TextEncoder().encode(pin);
+ const digest=await crypto.subtle.digest("SHA-256",data);
+ return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+let pinAttempts=0, pinBlockedUntil=0;
+const gate=document.getElementById("pinGate"), pinInput=document.getElementById("pinInput");
+async function submitPin(){
+ const pin=pinInput.value.trim(), stored=localStorage.getItem(PIN_KEY);
+ if(!/^\d{6}$/.test(pin)){document.getElementById("pinMessage").textContent="Saisis exactement 6 chiffres.";return;}
+ if(Date.now()<pinBlockedUntil){document.getElementById("pinMessage").textContent="Trop d’essais. Attends 30 secondes.";return;}
+ if(!stored){
+  localStorage.setItem(PIN_KEY,await hashPin(pin));
+  document.getElementById("pinIntro").textContent="Code créé. Saisis-le pour ouvrir l’application.";
+  document.getElementById("pinMessage").textContent="Code enregistré sur cet appareil.";
+  pinInput.value="";return;
+ }
+ if(await hashPin(pin)===stored){gate.remove();return;}
+ pinAttempts++;pinInput.value="";
+ if(pinAttempts>=5){pinBlockedUntil=Date.now()+30000;pinAttempts=0;}
+ document.getElementById("pinMessage").textContent="Code incorrect.";
+}
+document.getElementById("pinSubmit").onclick=submitPin;
+pinInput.addEventListener("keydown",e=>{if(e.key==="Enter")submitPin()});
+if(localStorage.getItem(PIN_KEY))document.getElementById("pinIntro").textContent="Saisis ton code personnel à 6 chiffres.";
+
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("./sw.js").catch(()=>{});
+render();
+</script>
+</body></html>
