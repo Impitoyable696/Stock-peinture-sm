@@ -122,15 +122,30 @@ function applyCode(raw){
  document.getElementById("qrText").value="";
 }
 document.getElementById("applyQr").onclick=()=>applyCode(document.getElementById("qrText").value);
+let qrScanner=null;
 document.getElementById("startScan").onclick=async()=>{
  const box=document.getElementById("reader");box.classList.remove("hidden");
- if(!("BarcodeDetector" in window)){status("Le scan caméra automatique n’est pas pris en charge par ce navigateur. Utilise la saisie du contenu du QR code.");return}
+ if(!window.Html5Qrcode){status("Le lecteur QR ne s’est pas chargé. Vérifie la connexion Internet puis recharge la page.");return}
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
-  const video=document.createElement("video");video.setAttribute("playsinline","");video.srcObject=stream;box.replaceChildren(video);await video.play();
-  const detector=new BarcodeDetector({formats:["qr_code"]});
-  const scan=async()=>{if(video.readyState>=2){const codes=await detector.detect(video);if(codes.length){stream.getTracks().forEach(t=>t.stop());box.classList.add("hidden");applyCode(codes[0].rawValue);return}}requestAnimationFrame(scan)};scan();
- }catch(err){status("Caméra inaccessible. Vérifie l’autorisation Safari et réessaie.");}
+  if(qrScanner){try{await qrScanner.stop();}catch(e){} try{await qrScanner.clear();}catch(e){}}
+  qrScanner=new Html5Qrcode("reader");
+  status("Caméra en cours d’ouverture…");
+  await qrScanner.start(
+   {facingMode:"environment"},
+   {fps:10,qrbox:{width:250,height:250},aspectRatio:1.0},
+   async decodedText=>{
+    try{await qrScanner.stop();}catch(e){}
+    try{await qrScanner.clear();}catch(e){}
+    box.classList.add("hidden");
+    applyCode(decodedText);
+   },
+   errorMessage=>{}
+  );
+  status("Pointe la caméra vers le QR code.");
+ }catch(err){
+  box.classList.add("hidden");
+  status("Impossible d’ouvrir la caméra. Autorise l’accès à la caméra dans les réglages du navigateur, puis réessaie.");
+ }
 };
 
 // Bilan annuel : impression de l’état actuel et de la consommation cumulée.
